@@ -16,6 +16,7 @@ import android.os.Bundle
 import android.os.PersistableBundle
 import android.provider.Settings
 import android.view.View
+import android.view.inputmethod.InputMethodManager
 import android.window.OnBackInvokedDispatcher
 import android.view.WindowInsets
 import android.widget.FrameLayout
@@ -34,6 +35,7 @@ import dev.pocketagent.android.PocketNotificationListener
 import dev.pocketagent.android.SetupStores
 import dev.pocketagent.bridge.McpHttpServer
 import dev.pocketagent.bridge.PairingToken
+import dev.pocketagent.chat.ChatController
 import dev.pocketagent.auth.DeepSeekAccountLogin
 import dev.pocketagent.llm.AUTH_HEADER_DSH
 import dev.pocketagent.llm.CheckResult
@@ -71,6 +73,11 @@ class MainActivity : ThemedActivity() {
     private val files by lazy { SafFiles(this, SafFiles.store(this)) }
     private lateinit var content: FrameLayout
     private lateinit var shell: Shell
+    private lateinit var frontend: FlutterFrontend
+    private lateinit var chat: ChatController
+    private var flutterVisible = false
+    private var showingChat = false
+    private var frontendConfiguration: ProviderConfig? = null
     private var editingShortcuts = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -87,11 +94,15 @@ class MainActivity : ThemedActivity() {
         }
         setContentView(host)
         devSeed()
+        chat = createPocketChatController(this, balanceScope)
         shell = Shell(this, content, ::parentOf, ::build)
         val restored = savedInstanceState?.getString("screen")
         // A restored screen (after a theme change or rotation) comes back without animating and at the same scroll position.
         shell.reset(restored ?: if (settings.noticeAccepted) "home" else "welcome", settle = restored == null)
         savedInstanceState?.getInt("scrollY")?.let { shell.scrollTo(it) }
+        frontend = FlutterFrontend(this, host, ::frontendState, ::frontendCall)
+        setFrontendVisible(restored == null)
+        balanceScope.launch { chat.state.collect { frontend.update() } }
         askIfWaiting(intent)
         // Android 13 and later send the back gesture here and never call onBackPressed.
         if (Build.VERSION.SDK_INT >= 33) {
@@ -120,14 +131,27 @@ class MainActivity : ThemedActivity() {
     /** Re-renders the open screen so a task that just finished shows up in Recent and Activity. */
     internal fun refreshIfResumed() {
         if (!resumedNow) return
-        if (::shell.isInitialized && shell.current in setOf("home", "settings", "activity")) shell.refresh()
+        if (::frontend.isInitialized) frontend.update()
+        if (!flutterVisible && ::shell.isInitialized && shell.current in setOf("home", "settings", "activity")) shell.refresh()
     }
 
     override fun onResume() {
         super.onResume()
         resumedNow = true
         live = this
-        if (::shell.isInitialized && shell.current in setOf("home", "settings", "activity")) shell.refresh()
+        if (::chat.isInitialized) {
+            val configuration = repository.load()
+            if (configuration != frontendConfiguration) {
+                chat.resetConnection()
+                frontendConfiguration = configuration
+            }
+        }
+        if (::frontend.isInitialized) {
+            frontend.resume()
+            updateChatVisibility()
+            frontend.update()
+        }
+        if (!flutterVisible && ::shell.isInitialized && shell.current in setOf("home", "settings", "activity")) shell.refresh()
         refreshBalance(force = false)
     }
 
@@ -164,14 +188,23 @@ class MainActivity : ThemedActivity() {
 
     override fun onDestroy() {
         balanceScope.cancel()
+        if (::frontend.isInitialized) frontend.dispose()
         if (live === this) live = null
         super.onDestroy()
     }
 
     override fun onPause() {
         resumedNow = false
+        if (::frontend.isInitialized) frontend.pause()
+        updateChatVisibility()
         connectionWait?.cancel()
         super.onPause()
+    }
+
+    override fun onStop() {
+        if (::frontend.isInitialized) frontend.stop()
+        if (::chat.isInitialized) chat.stop()
+        super.onStop()
     }
 
     /**
@@ -201,13 +234,21 @@ class MainActivity : ThemedActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        shell.current?.let { outState.putString("screen", it) }
-        outState.putInt("scrollY", shell.scrollY())
+        if (!flutterVisible) {
+            shell.current?.let { outState.putString("screen", it) }
+            outState.putInt("scrollY", shell.scrollY())
+        }
     }
 
     /** Back: one pushed screen at a time, then Settings and Activity go to Home, then the app closes. */
     private fun goBack() {
-        if (!shell.pop()) finish()
+        if (flutterVisible) {
+            frontend.back()
+        } else if (shell.current in setOf("home", "welcome", "settings", "activity")) {
+            setFrontendVisible(true)
+        } else if (!shell.pop()) {
+            setFrontendVisible(true)
+        }
     }
 
     /** Only reached below Android 13; later versions use the callback registered in onCreate. */
@@ -231,6 +272,7 @@ class MainActivity : ThemedActivity() {
         name == "notice" -> Screens.notice(this, nav, onAccept = {
             settings.noticeAccepted = true
             shell.reset("home", Shell.Transition.FADE)
+            setFrontendVisible(true)
         })
         name == "activity" -> Screens.activity(this, nav, rows = HistoryFormat.rows(history.all()))
         name == "settings" -> Screens.settings(this, settingsState(), nav)
@@ -286,6 +328,123 @@ class MainActivity : ThemedActivity() {
 
     private fun accessibilityOn() = PocketAccessibilityService.isEnabled(this)
 
+    private fun setFrontendVisible(visible: Boolean) {
+        flutterVisible = visible
+        content.visibility = if (visible) View.GONE else View.VISIBLE
+        if (::frontend.isInitialized) frontend.show(visible)
+        updateChatVisibility()
+    }
+
+    private fun updateChatVisibility() {
+        ChatActivity.visible = resumedNow && flutterVisible && showingChat
+    }
+
+    private fun frontendState(): Map<String, Any?> {
+        val chatState = chat.state.value
+        val facts = facts()
+        val setup = SetupModel.evaluate(facts)
+        val progressStore = progressStore()
+        val required = progressStore.requiredTask()
+        val progress = if (required == null) progressStore.load() else progressStore.load(required)
+        val pending = required ?: progress?.task
+        val summary = pending?.let { progress?.goal?.takeIf(String::isNotBlank) ?: it }
+        val connected = TaskScreenHost.current != null
+        val accessibility = when {
+            !facts.accessibilityOn -> "无障碍未开启"
+            !connected -> "无障碍已授权 · 等待系统连接"
+            else -> "无障碍已连接"
+        }
+        val action = when {
+            setup.of(SetupStep.PROVIDER).status != StepStatus.DONE ||
+                setup.of(SetupStep.MODEL_CHECK).status != StepStatus.DONE -> "openSetup"
+            !facts.accessibilityOn -> "openAccessibility"
+            pending != null -> "resumeTask"
+            else -> null
+        }
+        return mapOf(
+            "noticeAccepted" to settings.noticeAccepted,
+            "accessibility" to accessibility,
+            "action" to action,
+            "attentionTitle" to when (action) {
+                "openSetup" -> "完成模型设置"
+                "openAccessibility" -> "启用无障碍"
+                "resumeTask" -> "有未完成任务"
+                else -> null
+            },
+            "attentionBody" to when (action) {
+                "openSetup" -> "登录 DeepSeek 或配置并检查已有的模型。"
+                "openAccessibility" -> "启用后即可读屏和操作手机。"
+                else -> summary
+            },
+            "requiresResume" to (required != null),
+            "model" to facts.config?.model,
+            "messages" to chatState.messages.map { mapOf("role" to it.role, "text" to it.text) },
+            "busy" to chatState.busy,
+            "error" to chatState.error,
+            "shortcuts" to (settings.shortcuts ?: DefaultShortcuts),
+            "taskRunning" to (TaskScreenHost.current?.isPhoneTaskRunning() == true),
+            "theme" to ThemeMode.current(this),
+        )
+    }
+
+    private fun frontendCall(method: String, argument: Any?): Any? {
+        if (method == "closeApp") {
+            if (flutterVisible) finish()
+            return true
+        }
+        if (!flutterVisible) return false
+        fun nativePage(page: String) {
+            chat.stop()
+            hideFrontendKeyboard()
+            shell.reset(page, Shell.Transition.FADE)
+            setFrontendVisible(false)
+        }
+        if (method == "openNotice") { nativePage("notice"); return true }
+        if (!settings.noticeAccepted) return false
+        return when (method) {
+            "openSetup" -> { openSetup(); true }
+            "openAccessibility" -> { openAccessibility(); true }
+            "openNativeSettings" -> { nativePage("settings"); true }
+            "openHistory" -> { nativePage("activity"); true }
+            "openTaskTools" -> { nativePage("home"); true }
+            "startTask" -> {
+                val task = (argument as? String)?.trim()?.takeIf { it.isNotEmpty() && it.length <= TaskInputActivity.MAX_TEXT }
+                    ?: return false
+                if (chat.state.value.busy || repository.load() == null || !repository.modelCheckPassed ||
+                    connectionWait?.isActive == true || progressStore().requiredTask() != null || !accessibilityOn() ||
+                    TaskScreenHost.current?.isPhoneTaskRunning() == true) return false
+                val host = TaskScreenHost.current ?: return "无障碍已授权，正在等待连接。连接后可用当前草稿重试。"
+                hideFrontendKeyboard()
+                host.startSetupTask(task)
+                true
+            }
+            "resumeTask" -> {
+                val task = pendingProgress().first ?: return false
+                if (chat.state.value.busy || !accessibilityOn() || TaskScreenHost.current?.isPhoneTaskRunning() == true) return false
+                val host = TaskScreenHost.current ?: return "无障碍已授权，正在等待连接。连接后可继续原任务。"
+                hideFrontendKeyboard()
+                host.resumeTask(task)
+                true
+            }
+            "sendChat" -> repository.load() != null && TaskScreenHost.current?.isPhoneTaskRunning() != true &&
+                (argument as? String)?.let(chat::send) == true
+            "retryChat" -> repository.load() != null && TaskScreenHost.current?.isPhoneTaskRunning() != true && chat.retry()
+            "stopChat" -> { chat.stop(); true }
+            "clearChat" -> { chat.clear(); true }
+            "chatVisible" -> {
+                showingChat = argument == true
+                if (!showingChat) chat.stop()
+                updateChatVisibility()
+                true
+            }
+            else -> FlutterFrontend.Unhandled
+        }
+    }
+
+    private fun hideFrontendKeyboard() {
+        getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(window.decorView.windowToken, 0)
+    }
+
     private fun notificationsOn(): Boolean = isListenerEnabled(
         Settings.Secure.getString(contentResolver, "enabled_notification_listeners"),
         ComponentName(this, PocketNotificationListener::class.java).flattenToString(),
@@ -337,12 +496,9 @@ class MainActivity : ThemedActivity() {
     private fun homeState(): HomeState {
         val eval = SetupModel.evaluate(facts())
         val current = eval.steps.firstOrNull { it.status == StepStatus.CURRENT }?.step
-        val progress = dev.pocketagent.agent.ProgressStore(dev.pocketagent.android.PrefsKeyValueStore(getSharedPreferences("dsh_progress", MODE_PRIVATE)))
-        val required = progress.requiredTask()
-        val pending = if (required == null) progress.load() else progress.load(required)
+        val (task, pending) = pendingProgress()
         val attention = when {
-            eval.isReady && (required != null || pending != null) -> {
-                val task = required ?: checkNotNull(pending).task
+            eval.isReady && task != null -> {
                 val goal = pending?.goal?.takeIf(String::isNotBlank) ?: task
                 Attention("有未完成任务", goal.take(150), "继续任务") { withTaskHost { it.resumeTask(task) } }
             }
@@ -385,12 +541,29 @@ class MainActivity : ThemedActivity() {
                 }
             },
             onRun = { text -> runTask(text) },
-            onChat = { if(TaskScreenHost.current?.isPhoneTaskRunning()==true)Toast.makeText(this,"手机任务仍在运行，请先停止或等它结束。",Toast.LENGTH_SHORT).show()
-                else startActivity(Intent(this,ChatActivity::class.java)) },
+            onChat = {
+                if (TaskScreenHost.current?.isPhoneTaskRunning() == true) {
+                    Toast.makeText(this, "手机任务仍在运行，请先停止或等它结束。", Toast.LENGTH_SHORT).show()
+                } else {
+                    setFrontendVisible(true)
+                    frontend.openChat()
+                }
+            },
             micGranted = { micOn() },
             onNeedMic = { requestMic() },
         )
     }
+
+    private fun pendingProgress(): Pair<String?, dev.pocketagent.agent.TaskProgress?> {
+        val progress = progressStore()
+        val required = progress.requiredTask()
+        val pending = if (required == null) progress.load() else progress.load(required)
+        return (required ?: pending?.task) to pending
+    }
+
+    private fun progressStore() = dev.pocketagent.agent.ProgressStore(
+        dev.pocketagent.android.PrefsKeyValueStore(getSharedPreferences("dsh_progress", MODE_PRIVATE)),
+    )
 
     /** The full address of the computer link, for pasting. It holds no secret: the pairing code is separate. */
     private fun copyLinkAddress() {

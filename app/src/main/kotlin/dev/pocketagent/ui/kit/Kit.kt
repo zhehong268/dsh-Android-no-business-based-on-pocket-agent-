@@ -71,6 +71,15 @@ object Kit {
             if (stroke != null) setStroke(strokePx, stroke)
         }
 
+    fun pageBackdrop(c: Context): GradientDrawable =
+        GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(color(c, R.color.pa_bg_top), color(c, R.color.pa_bg_bottom)),
+        )
+
+    fun surface(c: Context, radiusDp: Int, fill: Int = R.color.pa_card): GradientDrawable =
+        rounded(color(c, fill), dpf(c, radiusDp), color(c, R.color.pa_line), 1)
+
     fun ripple(content: GradientDrawable): RippleDrawable =
         RippleDrawable(ColorStateList.valueOf(0x22808080), content, null)
 
@@ -173,14 +182,14 @@ object Kit {
         }
 
     fun card(c: Context, radius: Int = 20, pad: Int = 16): LinearLayout = vstack(c).apply {
-        background = rounded(color(c, R.color.pa_card), dpf(c, radius))
+        background = surface(c, radius)
         setPadding(dp(c, pad), dp(c, pad), dp(c, pad), dp(c, pad))
         elevation = dpf(c, 1)
     }
 
     /** An inset grouped list: rows with hairline separators, like iOS Settings. */
     fun group(c: Context, rows: List<View>, sepInsetDp: Int = 16): LinearLayout = vstack(c).apply {
-        background = rounded(color(c, R.color.pa_card), dpf(c, 20))
+        background = surface(c, 20)
         elevation = dpf(c, 1)
         clipToOutline = true
         rows.forEachIndexed { i, r ->
@@ -436,6 +445,8 @@ object Kit {
                 val on = idx == selected
                 val item = vstack(c).apply {
                     gravity = Gravity.CENTER_HORIZONTAL
+                    setPadding(dp(c, 8), dp(c, 4), dp(c, 8), dp(c, 4))
+                    if (on) background = rounded(color(c, R.color.pa_blue_soft), dpf(c, 20))
                     val ic = icon(c, res, 26, if (on) R.color.pa_blue else R.color.pa_muted).apply {
                         layoutParams = LinearLayout.LayoutParams(dp(c, 26), dp(c, 26)).apply { gravity = Gravity.CENTER_HORIZONTAL }
                     }
@@ -457,14 +468,15 @@ object Kit {
                         }
                     }
                 }
-                addView(item, weight())
+                addView(item, weight().apply { marginStart = dp(c, 4); marginEnd = dp(c, 4) })
             }
         }
         return vstack(c).apply {
-            setBackgroundColor(color(c, R.color.pa_bar))
-            elevation = dpf(c, 8)
-            addView(View(c).apply { setBackgroundColor(color(c, R.color.pa_line)) }, lp(h = 1))
-            addView(row, lp())
+            setPadding(dp(c, 16), 0, dp(c, 16), dp(c, 8))
+            addView(row.apply {
+                background = surface(c, 28, R.color.pa_bar)
+                elevation = dpf(c, 3)
+            }, lp())
         }
     }
 }

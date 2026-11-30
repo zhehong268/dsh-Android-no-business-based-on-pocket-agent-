@@ -37,3 +37,7 @@ secrets.properties
 *.tmp
 *.bak
 *~
+
+# Flutter generated files
+.dart_tool/
+.flutter-plugins*

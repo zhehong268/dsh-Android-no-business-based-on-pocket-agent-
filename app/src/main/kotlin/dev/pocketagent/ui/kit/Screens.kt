@@ -107,8 +107,8 @@ object Screens {
 
     /** Wraps a scrolling screen with the tab bar pinned to the bottom, and an optional top bar that gains a hairline once content scrolls under it. */
     private fun withTabs(c: Context, content: View, selected: Int, nav: Nav, topBar: View? = null): View = FrameLayout(c).apply {
-        setBackgroundColor(color(c, R.color.pa_bg))
-        val scroll = Kit.scroll(c, content, bottomPadDp = 96)
+        background = Kit.pageBackdrop(c)
+        val scroll = Kit.scroll(c, content, bottomPadDp = 104)
         if (topBar == null) {
             addView(scroll, FrameLayout.LayoutParams(-1, -1))
         } else {
@@ -186,7 +186,6 @@ object Screens {
         val bar = Kit.hstack(c).apply {
             setPadding(dp(c, 18), dp(c, 8), dp(c, 14), dp(c, 8))
             minimumHeight = dp(c, 56)
-            setBackgroundColor(color(c, R.color.pa_bg))
         }
         bar.addView(ImageView(c).apply {
             setImageResource(R.drawable.logo_mark)
@@ -244,9 +243,9 @@ object Screens {
 
         // The send button wakes once there is something to send.
         val composer = Kit.vstack(c).apply {
-            background = Kit.rounded(color(c, R.color.pa_card), dpf(c, 28))
+            background = Kit.surface(c, 28, R.color.pa_glass)
             setPadding(dp(c, 18), dp(c, 16), dp(c, 12), dp(c, 12))
-            elevation = dpf(c, 3)
+            elevation = dpf(c, 1)
             alpha = if (needsAttention) .5f else 1f
         }
         val input = Kit.input(c, if (needsAttention) "请先处理上方的提示" else "要我做什么？").apply {
@@ -293,6 +292,7 @@ object Screens {
         controls.addView(micButton)
         controls.addView(View(c), LinearLayout.LayoutParams(0, 1, 1f))
         val send = Kit.icon(c, R.drawable.ic_send, 20, R.color.pa_muted).apply {
+            contentDescription = "开始任务"
             val bg = Kit.rounded(color(c, R.color.pa_fill), dpf(c, 22))
             background = bg
             setPadding(dp(c, 12), dp(c, 12), dp(c, 12), dp(c, 12))

@@ -1,0 +1,38 @@
+name: pocketagent_frontend
+description: DSH Go Flutter presentation for the PocketAgent Android host.
+version: 1.0.0
+publish_to: none
+
+environment:
+  sdk: ^3.13.5
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  intl: any
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/licenses/frontend.txt
+    - assets/licenses/AGPL-3.0.txt
+    - assets/fonts/OFL.txt
+  fonts:
+    - family: DshIcons
+      fonts:
+        - asset: assets/fonts/DshIcons.ttf
+    - family: JetBrainsMono
+      fonts:
+        - asset: assets/fonts/JetBrainsMono-Regular.ttf
+        - asset: assets/fonts/JetBrainsMono-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/JetBrainsMono-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/JetBrainsMono-Italic.ttf
+          style: italic

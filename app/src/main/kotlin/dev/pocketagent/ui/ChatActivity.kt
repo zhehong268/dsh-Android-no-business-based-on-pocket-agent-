@@ -10,7 +10,6 @@ import android.view.View
 import android.view.WindowInsets
 import android.widget.*
 import dev.pocketagent.R
-import dev.pocketagent.android.PrefsKeyValueStore
 import dev.pocketagent.android.SetupStores
 import dev.pocketagent.chat.*
 import dev.pocketagent.llm.*
@@ -34,11 +33,7 @@ class ChatActivity:ThemedActivity() {
 
     override fun onCreate(savedInstanceState:Bundle?) {
         super.onCreate(savedInstanceState)
-        val store=ChatStore(PrefsKeyValueStore(getSharedPreferences("dsh_chat",MODE_PRIVATE)))
-        controller=ChatController(scope,{
-            val config=SetupStores.repository(this).load() ?: throw IllegalArgumentException()
-            Providers.create(config,HttpCaller(OkHttpTransport()))
-        },store,contextTokens={SetupStores.repository(this).load()?.contextTokens ?: 128_000})
+        controller=createPocketChatController(this,scope)
         window.setDecorFitsSystemWindows(false)
         val root=Kit.vstack(this).apply {
             setBackgroundColor(Kit.color(this@ChatActivity,R.color.pa_bg))

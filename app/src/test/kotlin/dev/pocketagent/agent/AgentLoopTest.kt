@@ -295,6 +295,34 @@ class AgentLoopTest {
         assertEquals(1, ui.confirmRequests.size)
     }
 
+    @Test fun wechatQuestionnaireOnlySkipsConfirmationForExplicitQuestionSubmit() = runTest {
+        val first = screenOf(
+            node("a1", role = "button", text = "提交本题", clickable = true),
+            packageName = "com.tencent.mm",
+        )
+        val finish = screenOf(
+            node("a2", role = "button", text = "完成", clickable = true),
+            packageName = "com.tencent.mm",
+        )
+        val device = FakeDevice(listOf(finish))
+        val ui = FakeUi().apply { onConfirm = { false } }
+        val llm = FakeLlm(listOf(tap("a1"), tap("a2"), done()))
+        loop(llm, device, ui, playbooks = playbookFor("com.tencent.mm", "聊天指引")).run("把微信问卷填完", first)
+        assertEquals(listOf("完成"), ui.confirmRequests.map { it.target })
+        assertEquals("a1", assertIs<DeviceAction.Tap>(device.actions.single()).node.id)
+        assertTrue(llm.turns.first().systemNote.orEmpty().contains("小程序"))
+        assertFalse(llm.turns.first().systemNote.orEmpty().contains("聊天指引"))
+    }
+
+    @Test fun wechatQuizRequiresReadingOverlappingContentBeforeTappingAHiddenOption() = runTest {
+        val paper = screenOf(node("a1", text = "第 7 题"), packageName = "com.tencent.mm")
+        val device = FakeDevice(listOf(paper))
+        val llm = FakeLlm(listOf(call("tap_text", "text" to "选项 B", "scrolls" to 3), scroll(), done()))
+        loop(llm, device).run("做题", paper)
+        assertTrue(llm.turns[1].toolResult?.text.orEmpty().contains("重叠题号"))
+        assertTrue(assertIs<DeviceAction.Scroll>(device.actions.single()).smallStep)
+    }
+
     @Test fun quizTaskNeverAutoApprovesPaying() = runTest {
         val ui = FakeUi()
         val buy = screenOf(node("a1", role = "button", text = "立即购买", clickable = true))

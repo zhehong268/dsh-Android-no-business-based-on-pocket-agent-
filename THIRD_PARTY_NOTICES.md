@@ -56,3 +56,15 @@ THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR 
 * **Component:** AndroidX Core, AppCompat, Material Components, Lifecycle
 * **Copyright:** Copyright The Android Open Source Project
 * **License:** Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0)
+
+---
+
+## 5. DSH Go 1.2.0
+
+Flutter 首页使用 DSH Go 的配色、主题、概览卡、状态与图标等组件，并改写其输入框与分段切换组件以连接 PocketAgent。来源版本为 `c1a84e3f833ad59ff07a5027994dae3935907a2d`。[上游第三方声明](https://github.com/ccch1mneyyy/dsh-Go/blob/c1a84e3f833ad59ff07a5027994dae3935907a2d/THIRD_PARTY_NOTICES.md)
+
+- DSH Go 组件使用 GNU AGPL-3.0。标有 MIT 的主题与界面文件保留 Copyright (c) 2026 CikeSeven 与原许可。
+- Phosphor Icons 2.1.1 图标字形使用 MIT，Copyright (c) 2023 Phosphor Icons。
+- JetBrains Mono 使用 SIL OFL 1.1，Copyright 2020 The JetBrains Mono Project Authors。
+
+应用内开源许可页加载 [前端声明](frontend/assets/licenses/frontend.txt)、[AGPL-3.0](frontend/assets/licenses/AGPL-3.0.txt) 和 [OFL 1.1](frontend/assets/fonts/OFL.txt)。

@@ -22,7 +22,8 @@ enum class QuizTap {
 object QuizLabels {
     /** Words that mark a task as answering questions rather than changing the phone. */
     private val WORDS = listOf(
-        "答题", "答卷", "试卷", "考试", "做题", "测验", "答完", "卷子", "quiz", "exam", "questionnaire",
+        "答题", "答卷", "试卷", "考试", "做题", "测验", "答完", "卷子", "问卷", "选答案",
+        "quiz", "exam", "questionnaire",
     )
 
     /** Whether this task is answering a paper, used for the per-question rule and for picking the stronger model. */
@@ -37,24 +38,25 @@ object QuizLabels {
     )
 
     private val FINAL = listOf(
-        "交卷", "提交答卷", "提交试卷", "结束考试", "完成答题", "结束答题", "提交全部答案",
+        "交卷", "提交答卷", "提交试卷", "结束考试", "完成答题", "结束答题",
+        "提交问卷", "完成问卷", "结束测验", "提交测验", "提交整份", "提交全部",
     )
 
-    private val PER_QUESTION = listOf(
-        "提交答案", "确认答案", "下一题", "下一道", "下一步", "保存并继续", "继续答题",
-        "确认选择", "提交本题", "提交", "确定", "确认", "保存",
+    private val PER_QUESTION = setOf(
+        "确认答案", "下一题", "下一道", "下一道题", "继续答题", "确认选择", "提交本题",
+        "下一", "next", "next question", ">", "›",
     )
+    private val AMBIGUOUS_SUBMISSION = setOf("提交", "提交答案", "确认提交", "完成", "submit", "submit answers")
+    private val GENERIC_STEP = setOf("下一步", "保存并继续", "确定", "确认", "保存", "提交", "提交答案")
 
-    /** Tabs and arrows that also count as moving to the next question. */
-    private val ARROWS = listOf("next", "下一", ">", "›")
-
-    fun classify(label: String): QuizTap {
+    fun classify(label: String, onWechat: Boolean = false): QuizTap {
         val text = matchForm(label).trim().lowercase()
         if (text.isEmpty()) return QuizTap.NONE
         if (NEVER.any { text.contains(it) }) return QuizTap.NONE
         if (FINAL.any { text.contains(it) }) return QuizTap.FINAL
-        if (PER_QUESTION.any { text.contains(it) }) return QuizTap.AUTO
-        if (ARROWS.any { text.contains(it) }) return QuizTap.AUTO
+        if (text in PER_QUESTION) return QuizTap.AUTO
+        if (onWechat && text in AMBIGUOUS_SUBMISSION) return QuizTap.FINAL
+        if (!onWechat && text in GENERIC_STEP) return QuizTap.AUTO
         return QuizTap.NONE
     }
 }

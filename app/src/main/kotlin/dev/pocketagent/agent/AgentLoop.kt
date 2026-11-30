@@ -154,16 +154,22 @@ const val NOTIFICATION_RULES: String = """
  */
 const val QUIZ_RULES: String = """
 答题时这样来（一道卷子有多道题就都照这个来）：
-- 先通读整屏，数清这一屏有几道题；要滚动才看得全就滚，但记住已经做到哪一题。
-在聊天列表、通讯录、设置这种长列表里找人或找条目时，用 `tap_text`（它会自己往下滚再找），不要靠猜坐标。
-- 一题一题做，每题尽量只用 4 步：看一眼题目、点一个选项、点一次「提交」、checkpoint 保存进度。不要每题都重新读整屏，也不要打开浏览器或去点地址栏。
-- 选完再看一次屏幕确认生效：选项变选中、页面翻到下一题、或输入框里有你填的字。没变化就再点一次，或换一个更可能的选项；同一个位置没反应就不要反复点。
+- 从当前题页开始，先核对题号、题型和完整题干。长题小步滚动，用重叠内容拼齐题干和全部选项。
+- 按单选、多选、判断或填空的要求操作。多选先核对全部选中项，切换题目前用 checkpoint 保存当前题号、核对结果和下一步。
+- 选项点击后复查选中态或填空内容。逐题提交后复查题号、已答标记或回执。状态不明先刷新读屏，避免重复点击切换选项或重复提交。
 - 文件只能读，不能写答题卡。用 checkpoint 保存题号和已完成内容，恢复时核对屏幕和保存进度。
 - 能直接答就直接答：常识、计算、阅读题不要联网，也别每题投票。只有确实不知道答案、或题干里有你不认识的名字/数据时才用 web_search（用关键词，别写整句），需要细节再用 fetch_url 读那一页。
-- second_opinion 只用在「两个选项几乎分不开」的时候，一题最多调一次；不确定就把 confidence 记成 low，不要为了保险每题都投票。
+- 有 second_opinion 时，拿不准的题带上完整题干和选项请求复核，每题最多一次。仍不确定就用 checkpoint 标记，最后回看。
 - 全部答完交卷时，irreversible 设为 true，由系统确认卡询问一次；不要先 ask_user 再弹第二次确认。
 - 用户的回答决定交不交：同意才交；说「不」「先别」「等等」「检查一下」就停下，把答题情况告诉用户并等下一步指示，绝不自己按提交。用户不回答（跳过）也算不交。
 - 有「上一题/下一题」就按顺序走，不要跳题；一时不会的先记下题号，最后回头再做。"""
+
+private const val WECHAT_QUIZ_RULES = """
+微信内答题优先留在已经打开的小程序或内置网页。
+- 有文字题干就先读控件原文。选项、图片或公式读不全时看当前截图，必要时放大对应区域。
+- 区分可滚动题区、题号导航和底部操作栏。连续长页沿重叠题号核对，单题翻页先核对本题已答。
+- 「下一题」或「提交本题」可以继续。「提交」「提交答案」「完成」先核对所在页面和用途，提交前复查已答和漏题，再让确认卡处理。
+"""
 
 /** Added only when a second model is configured; without one the tool is not offered, so it must not be described. */
 const val SECOND_OPINION_RULE: String = """
@@ -561,6 +567,9 @@ class AgentLoop(
             val hits = TextTargets.find(screen, tool.text, container?.id)
             if (hits.size == 1) return act(run, call, ToolCall.Tap(hits.single().id, null, null, tool.irreversible,tool.finishIfVerified))
             if (hits.size > 1) return Step.Next(Turn(serializer.serialize(screen),ToolResult(call.callId,"找到多个匹配项，未点击；请核对后用 node_id：\n"+candidates(hits),true)))
+            if (run.answeringQuiz && screen.packageName == WECHAT_PACKAGE) {
+                return Step.Next(toolError(call, "当前题页找不到该文字。请单独小步滚动，核对重叠题号和选项再点。"))
+            }
             if (scrolls >= if (run.answeringQuiz) minOf(tool.scrolls, 1) else tool.scrolls) return Step.Next(Turn(serializer.serialize(screen),ToolResult(call.callId,"查找并滚动 $scrolls 次仍未找到「${cleanUntrusted(tool.text,100)}」。请改用搜索或换入口。",true)))
             val before = ExecutionEvidence.fingerprint(screen)
             val oldContainer = container
@@ -800,7 +809,11 @@ class AgentLoop(
         }
         run.lastActionKey = actionKey
 
-        val verdict = gate.check(resolved.action, screen, irreversible)
+        val isTap = tool is ToolCall.Tap || tool is ToolCall.LongPress || tool is ToolCall.DoubleTap
+        val quizTap = if (run.answeringQuiz && isTap) {
+            QuizLabels.classify(resolved.target?.label().orEmpty(), onWechat = screen.packageName == WECHAT_PACKAGE)
+        } else QuizTap.NONE
+        val verdict = gate.check(resolved.action, screen, irreversible || quizTap == QuizTap.FINAL)
         when (verdict) {
             Verdict.Allow -> Unit
             is Verdict.Block -> return Step.Next(toolError(call, verdict.reason))
@@ -808,8 +821,7 @@ class AgentLoop(
                 // A timed paper asks one question per screen: making the user approve every「提交」would run the clock
                 // out. Handing in the whole paper is still confirmed, and anything that could spend money never is
                 // (QuizLabels classifies those as NONE).
-                val perQuestion = run.answeringQuiz && tool is ToolCall.Tap && resolved.target != null &&
-                    QuizLabels.classify(resolved.target.label().orEmpty()) == QuizTap.AUTO
+                val perQuestion = resolved.action is DeviceAction.Tap && quizTap == QuizTap.AUTO
                 if (!perQuestion) {
                     val request = ConfirmRequest(
                         action = Captions.forAction(tool, resolved.target),
@@ -1252,8 +1264,11 @@ class AgentLoop(
         screen.all().count { it.clickable || !it.text.isNullOrBlank() || !it.description.isNullOrBlank() }
 
     /** The playbook for a package the first time it is seen in this task. */
-    private fun firstVisitNote(run: Run, packageName: String): String? =
-        if (run.seenPackages.add(packageName)) playbooks.forPackage(packageName)?.body else null
+    private fun firstVisitNote(run: Run, packageName: String): String? {
+        if (!run.seenPackages.add(packageName)) return null
+        return if (run.answeringQuiz && packageName == WECHAT_PACKAGE) WECHAT_QUIZ_RULES
+        else playbooks.forPackage(packageName)?.body
+    }
 
     private data class Resolved(val action: DeviceAction, val target: ScreenNode?)
 
@@ -1381,6 +1396,7 @@ class AgentLoop(
     private companion object {
         const val MAX_STEPS_LIMIT = 160
         /** A paper with one question per screen costs several steps per question, so answering gets a longer budget. */
+        const val WECHAT_PACKAGE = "com.tencent.mm"
         const val QUIZ_STEPS = 360
         const val QUIZ_SCROLL_SETTLE_MS = 250L
         const val MAX_DETAIL = 200

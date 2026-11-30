@@ -7,13 +7,13 @@
 手机可以独立运行任务；连接电脑后，也能通过 MCP 逐步操作。
 
 由 [zhehong268](https://github.com/zhehong268) 维护，基于 [PocketAgent 0.2.0](https://github.com/ManojDevarajulu/PocketAgent) 修改。
-当前版本：0.13.0，包名 `dev.pocketagent`。
+当前版本 0.15.0，包名 `dev.pocketagent`。手机任务和聊天答疑使用 DSH Go 1.2.0 的 Flutter 界面组件。登录、模型、任务和手机操作由 dsh 的 PocketAgent 后端处理。
 
-[下载 APK](dist/dsh-phone-agent.apk) · [安装说明](dist/README.md) · [电脑连接](docs/MCP-DIRECT.md) · [测试记录](docs/VALIDATION-0.13.0.md)
+[下载 APK](dist/dsh-phone-agent.apk) · [安装说明](dist/README.md) · [电脑连接](docs/MCP-DIRECT.md) · [测试记录](docs/VALIDATION-0.15.0.md)
 
 ## 安装
 
-需要 Android 11 或更新版本。
+需要 Android 11 或更新版本，支持 ARM64 与 x86_64。原版 dsh 0.14.1 使用同一包名和签名，可覆盖安装。
 
 1. 安装 APK，在设置里登录 DeepSeek 账号，或填写自己的模型配置。
 2. 首页点“聊天答疑”即可提问，不需要无障碍。需要手机操作时再开启 dsh 无障碍服务，麦克风和通知权限按需开启。
@@ -39,6 +39,7 @@
 - 搜索网页、读取网页正文，在已授权目录读取文本文件。
 - 连续失败或反复来回切页时复核路线。有可用的独立复核模型时，每个任务自动复核最多两次；相关用量计入任务。
 - 保存任务进度，按当前任务检索相关的已验证路线。普通导航和输入自动执行；发送、删除、交卷等操作保留确认。微信发送不再先提问再弹一次卡。新增正文气泡且输入框清空后才通过消息核验；结果不明时阻止重复发送，中断后仍保留这个状态。
+- 微信答题从打开的小程序或内置网页开始。长题小步滚动并核对相邻题号，逐题保存进度。明确的“下一题”和“提交本题”可直接继续，含义不明的“提交”和整卷交卷通过确认卡处理。
 
 手机操作默认使用可看图的 `deepseek-flash`，难题可按需交给 `deepseek-v4-pro` 复核。
 配置 Pro 时，操作部分仍会改用 Flash。其他服务商使用用户保存的配置。
@@ -46,21 +47,23 @@ DeepSeek 操作明确开启思考并使用 `high`，独立复核使用 `max`。�
 
 ## 构建
 
-需要 JDK 17 和 Android SDK 36。工程路径请使用 ASCII 字符；当前 AGP 配置不接受中文路径。
-设置好 `JAVA_HOME`、`ANDROID_HOME` 后，在工程目录运行：
+Windows 需要 JDK 17、Android SDK 36 和 Flutter 3.47.7。工程目录使用 ASCII 路径。首次准备 Flutter 时执行 `flutter precache --android`。
+
+设置 `JAVA_HOME`、`ANDROID_HOME` 后，在工程目录运行下列命令。将 `FlutterSdk` 指向本机的 Flutter SDK。
 
 ```powershell
-.\gradlew.bat :app:testDebugUnitTest --rerun-tasks
-.\gradlew.bat :app:assembleDebug :app:lintDebug
+.\tools\build-frontend.ps1 -FlutterSdk D:\dsh-fusion-sdk\flutter
+.\gradlew.bat :app:testDebugUnitTest --rerun-tasks :app:assembleDebug :app:lintDebug
+.\gradlew.bat :app:assembleRelease -PlocalTestSigning=true
 ```
 
-APK 位于 `app/build/outputs/apk/debug/app-debug.apk`。Linux 和 macOS 使用 `./gradlew`。
-首次构建需要下载依赖，已有完整缓存时可以加 `--offline`。
+Linux CI 使用 PowerShell 7 执行同一前端脚本，Gradle 入口为 `./gradlew`。
 
-本地构建、Android 16 设备回归和真实模型联调范围见[测试记录](docs/VALIDATION-0.10.0.md)。
+APK 位于 `app/build/outputs/apk`。本地发布构建使用本机调试证书，覆盖安装要求证书与现有 APK 一致。依赖缓存齐全时可分别给前端脚本和 Gradle 加 `-Offline` 与 `--offline`。
 
 ## 已知问题
 
+- 设置、任务记录、登录和悬浮窗沿用原生界面，可从新首页进入。此次覆盖安装和前端联调在 Android 17 模拟器完成。
 - 锁屏时不显示任务结果弹窗，解锁后显示。无障碍服务被系统终止时，弹窗不再保留；已保存的任务记录仍可在应用内查看。
 
 - 聊天当前支持文字，回答整段返回，没有附件、流式输出或联网搜索。最多保存最近 40 条可见消息，长会话按模型预算裁剪旧上下文；进程重建后按可见记录恢复，不保存私密推理。聊天与手机任务同时使用前台界面时互斥。

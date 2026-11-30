@@ -2,7 +2,7 @@
 
 维护者：[zhehong268](https://github.com/zhehong268) · 开源协议：[AGPL-3.0](../LICENSE) · [版权与来源](../NOTICE.md)
 
-下载 [dsh-phone-agent.apk](dsh-phone-agent.apk)，在 Android 11 或更新版本上安装。0.13.0 沿用旧证书，可覆盖升级。
+下载 [dsh-phone-agent.apk](dsh-phone-agent.apk)，支持 ARM64 和 x86_64，需要 Android 11 或更新版本。与 0.14.1 使用相同的包名和签名，可覆盖安装。
 
 1. 在设置里登录 DeepSeek 账号，或填写模型配置。
 2. 首页点“聊天答疑”即可提问，不需要无障碍。需要手机操作时再开启无障碍，麦克风和通知权限按需开启。
@@ -20,13 +20,13 @@
 
 ## 安装包
 
-- 版本：0.13.0 / versionCode 13
-- 包名：`dev.pocketagent`
-- 大小：8,794,309 字节
-- SHA-256：`041bb290f7a011e10be5a551c5e422eb60d7b64449a107672afb65fc6f10a320`
+- 版本 0.15.0，版本代码 16
+- Android 包名 `dev.pocketagent`
+- 大小 39,576,372 字节
+- SHA-256 `8d9788e5656f9b95c55737e4a4c7116da3b0e3a4b5b80b843a54cb9e32b9b228`
 - 签名证书 SHA-256：`f13c3d63d7f8b5ec1eda5a5af568896b31d06e9fc9ccb05165559a489b5a1dc3`
 
-1,100 项单测，0 失败、3 项外网测试跳过。Android 16 模拟器 101 项通过。Debug、Release Kotlin 编译和 Lint 通过。[测试记录](../docs/VALIDATION-0.13.0.md)。
+1,099 项单测通过，3 项在线测试跳过。Android 17 模拟器通过覆盖安装、聊天和手机任务联调。[测试记录](../docs/VALIDATION-0.15.0.md)
 
 ## 已知问题
 

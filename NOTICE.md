@@ -12,4 +12,4 @@ Copyright (C) 2026 zhehong268 and contributors.
 
 本项目基于 [PocketAgent 0.2.0](https://github.com/ManojDevarajulu/PocketAgent)，保留上游及各贡献者的原有版权声明。上游说明见 [docs/UPSTREAM_README.md](docs/UPSTREAM_README.md)。
 
-第三方组件及其许可见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+手机任务与聊天答疑的 Flutter 组件来自 DSH Go 1.2.0。第三方组件及其许可见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。

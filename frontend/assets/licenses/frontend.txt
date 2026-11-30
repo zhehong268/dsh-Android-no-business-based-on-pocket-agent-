@@ -1,0 +1,31 @@
+dsh Android
+Copyright (c) 2026 zhehong268 and contributors.
+源码：https://github.com/zhehong268/dsh-Android-no-business-based-on-pocket-agent-
+许可：GNU Affero General Public License v3.0
+
+前端组件来自 DSH Go v1.2.0（c1a84e3f833ad59ff07a5027994dae3935907a2d）。
+https://github.com/ccch1mneyyy/dsh-Go/tree/c1a84e3f833ad59ff07a5027994dae3935907a2d
+DSH Go 的 AGPL-3.0 组件及其作者声明随源码提供。以下 MIT 声明适用于标有 MIT 的主题和界面部分，以及 Phosphor 图标字体字形。
+
+Copyright (c) 2026 CikeSeven (PiPilot and DSH Go frontend portions)
+Copyright (c) 2023 Phosphor Icons
+
+MIT License
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
